@@ -1,0 +1,300 @@
+Bootstrap: docker
+From: rocker/r-ver:4.5.1
+
+%labels
+    Author Megha Mahesh
+    Description R environment for RNA-seq differential expression and functional enrichment analysis
+    Version 2.0
+
+%post
+    set -eux
+
+    export DEBIAN_FRONTEND=noninteractive
+
+    # ----------------------------------
+    # 1. System dependencies
+    # ----------------------------------
+
+    apt-get update
+
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        gfortran \
+        gcc \
+        g++ \
+        make \
+        cmake \
+        git \
+        wget \
+        curl \
+        ca-certificates \
+        locales \
+        pandoc \
+        libcurl4-openssl-dev \
+        libssl-dev \
+        libxml2-dev \
+        libfontconfig1-dev \
+        libcairo2-dev \
+        libharfbuzz-dev \
+        libfribidi-dev \
+        libfreetype6-dev \
+        libpng-dev \
+        libtiff-dev \
+        libjpeg-dev \
+        libxt-dev \
+        libbz2-dev \
+        liblzma-dev \
+        zlib1g-dev \
+        libzstd-dev \
+        libgit2-dev \
+        libuv1-dev 
+
+    # ----------------------------------
+    # 2. Locale configuration
+    # ----------------------------------
+
+    echo "en_US.UTF-8 UTF-8" >> /etc/locale.gen
+    locale-gen
+
+    export LANG=en_US.UTF-8
+    export LC_ALL=en_US.UTF-8
+
+    # ----------------------------------
+    # 3. Configure C++14
+    # ----------------------------------
+
+    mkdir -p /root/.R
+
+    echo 'CXX11STD=-std=gnu++14' >> /root/.R/Makevars
+
+    # ----------------------------------
+    # 4. Install BiocManager
+    # ----------------------------------
+
+    R --vanilla -e '
+        install.packages(
+            "BiocManager",
+            repos="https://cloud.r-project.org"
+        )
+    '
+
+    # ----------------------------------
+    # 5. CRAN packages
+    # ----------------------------------
+
+    R --vanilla -e '
+        install.packages(
+            c(
+                "tidyverse",
+                "ggplot2",
+                "pheatmap",
+                "ggrepel",
+                "ggpubr",
+                "RColorBrewer",
+                "viridis",
+                "scales",
+                "patchwork",
+                "optparse",
+                "rmarkdown",
+                "knitr",
+                "openxlsx",
+                "data.table",
+                "remotes",
+                "BH"
+            ),
+            repos="https://cloud.r-project.org"
+        )
+    '
+
+    # ----------------------------------
+    # 6. Bioconductor packages
+    # ----------------------------------
+
+    R --vanilla -e '
+        BiocManager::install(
+            c(
+                "DESeq2",
+                "clusterProfiler",
+                "enrichplot",
+                "AnnotationDbi",
+                "org.Hs.eg.db",
+                "org.Mm.eg.db",
+                "DOSE",
+                "ReactomePA",
+                "pathview",
+                "fgsea",
+                "ComplexHeatmap",
+                "GenomicFeatures",
+                "TxDb.Hsapiens.UCSC.hg38.knownGene",
+                "Rsubread"
+            ),
+            ask=FALSE,
+            update=FALSE,
+            Ncpus=2
+        )
+    '
+
+    # ----------------------------------
+    # 7. Record installed versions
+    # ----------------------------------
+
+    mkdir -p /opt/container-info
+
+    R --vanilla -e '
+        cat(
+            "R version:",
+            R.version.string,
+            "\n"
+        )
+
+        cat(
+            "Bioconductor version:",
+            as.character(BiocManager::version()),
+            "\n"
+        )
+
+        packages <- c(
+            "DESeq2",
+            "clusterProfiler",
+            "enrichplot",
+            "AnnotationDbi",
+            "org.Hs.eg.db",
+            "org.Mm.eg.db",
+            "DOSE",
+            "ReactomePA",
+            "pathview",
+            "fgsea",
+            "ComplexHeatmap",
+            "GenomicFeatures",
+            "Rsubread",
+            "ggplot2",
+            "pheatmap",
+            "rmarkdown",
+            "knitr",
+            "BH"
+        )
+
+        versions <- sapply(
+            packages,
+            function(x) {
+                if (requireNamespace(x, quietly=TRUE)) {
+                    as.character(packageVersion(x))
+                } else {
+                    "NOT INSTALLED"
+                }
+            }
+        )
+
+        write.table(
+            data.frame(
+                Package=names(versions),
+                Version=unname(versions)
+            ),
+            file="/opt/container-info/package_versions.tsv",
+            sep="\t",
+            row.names=FALSE,
+            quote=FALSE
+        )
+
+        print(versions)
+    '
+
+    # ----------------------------------
+    # 8. Cleanup
+    # ----------------------------------
+
+    apt-get clean
+    rm -rf /var/lib/apt/lists/*
+
+%environment
+    export LANG=en_US.UTF-8
+    export LC_ALL=en_US.UTF-8
+    export PATH=/usr/local/bin:$PATH
+
+%test
+    echo "Checking R installation..."
+
+    R --version
+
+    echo "Checking required R packages..."
+
+    R --vanilla -e '
+        required <- c(
+            "DESeq2",
+            "clusterProfiler",
+            "enrichplot",
+            "AnnotationDbi",
+            "org.Hs.eg.db",
+            "org.Mm.eg.db",
+            "DOSE",
+            "ReactomePA",
+            "pathview",
+            "fgsea",
+            "ComplexHeatmap",
+            "ggplot2",
+            "pheatmap",
+            "rmarkdown",
+            "knitr",
+            "Rsubread"
+        )
+
+        missing <- required[
+            !vapply(
+                required,
+                requireNamespace,
+                logical(1),
+                quietly=TRUE
+            )
+        ]
+
+        if (length(missing) > 0) {
+            stop(
+                paste(
+                    "Missing packages:",
+                    paste(missing, collapse=", ")
+                )
+            )
+        }
+
+        cat("All required packages are installed successfully.\n")
+    '
+
+    echo "Checking package version report..."
+
+    test -f /opt/container-info/package_versions.tsv
+
+%help
+    RNA-seq R Analysis Container
+
+    R version: 4.5.1
+
+    Bioconductor packages:
+    - DESeq2
+    - clusterProfiler
+    - enrichplot
+    - DOSE
+    - ReactomePA
+    - fgsea
+    - AnnotationDbi
+    - Human and mouse annotation databases
+    - ComplexHeatmap
+    - GenomicFeatures
+    - Rsubread
+    - pathview
+
+    CRAN packages:
+    - tidyverse
+    - ggplot2
+    - pheatmap
+    - ggpubr
+    - ggrepel
+    - patchwork
+    - optparse
+    - openxlsx
+    - rmarkdown
+    - knitr
+
+    C++14 configured for compilation.
+
+    Package versions:
+    /opt/container-info/package_versions.tsv

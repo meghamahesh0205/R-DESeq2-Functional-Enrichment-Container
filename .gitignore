@@ -1,0 +1,8 @@
+*.sif
+*.img
+*.simg
+build.log
+*.log
+.Rhistory
+.RData
+.Rproj.user/
